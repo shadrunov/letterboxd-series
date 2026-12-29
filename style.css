@@ -455,8 +455,8 @@ dialog { max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px); overflow
 /* Pointed Letterboxd-style tag labels. */
 .tag { --tag-fill:#445566; position:relative; margin-right:9px; border:0; border-radius:2px 0 0 2px; background:var(--tag-fill); color:#9ab; padding:4px 6px; font-size:11px; font-weight:400; line-height:1.2; max-width:calc(100% - 9px); }
 .tag::after { content:''; position:absolute; left:calc(100% - 1px); top:0; width:10px; height:100%; background:var(--tag-fill); clip-path:polygon(0 0,100% 50%,0 100%); }
-.tag:hover { --tag-fill:#556677; color:#ddeeff; }
-.tag[aria-pressed=true] { --tag-fill:#556677; background:var(--tag-fill); color:#ddeeff; border:0; }
+.tag:hover { --tag-fill:#556677; color:#bbccdd; }
+.tag[aria-pressed=true] { --tag-fill:#556677; background:var(--tag-fill); color:#bbccdd; border:0; }
 .tag span { color:inherit; opacity:.75; }
 .entry-tags { gap:5px 7px; }
 /* Tags are right-aligned beside Released, never underneath diary titles. */
@@ -555,7 +555,7 @@ main,.header-inner { max-width:1022px; }
 /* One painted silhouette: no fractional-pixel join between label and point. */
 .tag,.entry-tags .tag,.diary-table .tag,.history-entry .tag,.season-tags .tag { --tag-fill:#445566; margin-right:0; border:0; border-radius:3px 0 0 3px; background:var(--tag-fill); color:#9ab; padding:5px 13px 5px 5px; font:400 11px/11px var(--sans); min-height:21px; max-width:100%; clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%); }
 .tag::after { content:none; }
-.tag:hover,.tag[aria-pressed=true],.tag:focus-visible { --tag-fill:#556677; color:#def; }
+.tag:hover,.tag[aria-pressed=true],.tag:focus-visible { --tag-fill:#556677; color:#bbccdd; }
 .tag:focus-visible { outline:0; --tag-fill:#678; color:#fff; }
 .tag span { font-size:9px; }
 .entry-tags,.tag-filters { gap:5px; }
