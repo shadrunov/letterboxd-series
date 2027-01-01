@@ -7,7 +7,7 @@ import shutil
 from tmdb import parse_reference
 from viewings import group_viewings
 from continuations import continuation_rules, combine_continuations
-from diary import diary_files, read_document, parse_seasons
+from diary import WATCHLIST_FILE, diary_files, read_document, parse_seasons
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,7 +46,17 @@ def load_diary(root=ROOT):
     if not files:
         raise ValueError('No yearly YAML diary files found')
     entries = [entry for path in files for entry in parse_year(path, tmdb_cache)]
-    return dict(years=[p.stem for p in files], entries=group_viewings(entries))
+    watchlist = []
+    path = root / WATCHLIST_FILE
+    if path.is_file():
+        for number, row, _ in read_document(path)[1]:
+            reference = parse_reference(row['url'])
+            show = tmdb_cache.get(reference)
+            if show is None:
+                raise ValueError(f'{path.name}:{number}: TMDB {reference} is not cached. Run python3 scripts/import_tmdb.py first.')
+            watchlist.append(dict(show, id=f'watchlist-{number}', showId=show['id'],
+                                  tags=list(dict.fromkeys(row.get('tags', []))), notes=row.get('notes', '')))
+    return dict(years=[p.stem for p in files], entries=group_viewings(entries), watchlist=watchlist)
 
 
 def render_index(source, diary, script, stylesheet, favicon=None):
@@ -76,7 +86,7 @@ def build():
     (out / 'index.html').write_text(render_index((ROOT / 'index.html').read_text(), diary, (ROOT / 'app.js').read_bytes(), (ROOT / 'style.css').read_bytes(), (ROOT / 'assets/favicon.svg').read_bytes()))
     shutil.copytree(ROOT / 'assets', out / 'assets', dirs_exist_ok=True)
     shutil.copytree(ROOT / 'diary', out / 'diary', dirs_exist_ok=True)
-    for entry in diary['entries']:
+    for entry in [*diary['entries'], *diary['watchlist']]:
         if entry.get('source') == 'TMDB' and entry.get('poster'):
             source = ROOT / '.cache/tmdb/posters' / Path(entry['poster']).name
             if not source.is_file():
@@ -86,7 +96,7 @@ def build():
             shutil.copy2(source, destination)
     (out / 'data').mkdir(exist_ok=True)
     (out / 'data/diary.json').write_text(json.dumps(diary, ensure_ascii=False, indent=2) + '\n')
-    print(f'Built {len(diary["entries"])} viewings across {len(diary["years"])} yearly YAML files → _site/')
+    print(f'Built {len(diary["entries"])} viewings across {len(diary["years"])} yearly YAML files, plus {len(diary["watchlist"])} watchlist titles → _site/')
 
 
 if __name__ == '__main__':

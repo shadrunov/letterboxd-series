@@ -62,7 +62,7 @@ jobs:
       - name: Sort, format, and lint YAML
         run: |
           python3 scripts/format_diary.py
-          python3 -m yamllint --strict -c .yamllint.yaml diary data/season-continuations.yaml .github/workflows/pages.yml .yamllint.yaml
+          python3 -m yamllint --strict -c .yamllint.yaml diary watchlist.yaml data/season-continuations.yaml .github/workflows/pages.yml .yamllint.yaml
           python3 scripts/format_diary.py --check
       - name: Validate diary records and run tests
         run: |
@@ -75,13 +75,13 @@ jobs:
       - name: Save names and formatted YAML
         if: ${{ github.ref == 'refs/heads/main' }}
         run: |
-          if git diff --quiet -- diary; then
+          if git diff --quiet -- diary watchlist.yaml; then
             exit 0
           fi
-          git add -- diary/*.yaml
+          git add -- diary/*.yaml watchlist.yaml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Update diary names and formatting [skip ci]" -m "Co-authored-by: Codex <noreply@openai.com>"
+          git commit -m "Update series names and YAML formatting [skip ci]" -m "Co-authored-by: Codex <noreply@openai.com>"
           git push origin HEAD:main
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

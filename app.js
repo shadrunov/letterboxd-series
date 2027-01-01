@@ -1,7 +1,13 @@
 'use strict';
 const $ = selector => document.querySelector(selector);
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const state = { entries: [], years: [], mode: 'diary', view: 'list', displayEntries: [], views: {diary:'list', watched:'large'}, tags: new Set() };
+const sectionTitles = {diary:'Diary', watched:'Watched', watchlist:'Watchlist'};
+const state = {
+  entries: [], watchlist: [], years: [], mode: 'diary', view: 'list', displayEntries: [],
+  views: {diary:'list', watched:'large', watchlist:'large'},
+  viewingTags: new Set(), watchlistTags: new Set(),
+  get tags() { return this.mode === 'watchlist' ? this.watchlistTags : this.viewingTags; },
+};
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const seasonLabel = entry => entry.mediaType === 'movie' ? 'Film' : entry.allSeasons ? 'All seasons' : entry.seasons.map(n => `S${n}`).join(' · ');
 const watchLabel = entry => entry.watched.length === 4 ? `${entry.watched} · month not recorded` : `${months[Number(entry.watched.slice(5)) - 1]} ${entry.watched.slice(0, 4)}`;
@@ -11,13 +17,21 @@ const tagsHTML = entry => entry.tags.map(tag => `<button class="tag" type="butto
 function posterHTML(entry) {
   return entry.poster ? `<img src="${escapeHTML(entry.poster)}" alt="" loading="lazy" width="200" height="300">` : '<span class="poster-placeholder" aria-hidden="true">tv</span>';
 }
-function cardHTML(entry, aggregate = false) {
+function cardHTML(entry, mode = 'diary') {
   const title = escapeHTML(entry.title);
+  const year = entry.year ? `<span class="release-year">${entry.year}</span>` : '';
+  const seasons = mode === 'watchlist' ? '' : seasonLabel(entry);
+  const rewatch = mode === 'diary' && entry.watch === 'rewatch' ? ' <span class="rewatch-badge">↻ Rewatch</span>' : '';
+  const caption = [year, seasons].filter(Boolean).join(' · ') + rewatch;
+  const status = mode === 'watched'
+    ? `<span class="viewing-count">${entry.viewingCount} ${entry.viewingCount === 1 ? 'viewing' : 'viewings'}</span>`
+    : `<span class="watch-status">${entry.status === 'unfinished' ? 'Ⅱ Unfinished' : '✓ Watched'}</span>`;
   return `<article class="viewing ${entry.status === 'unfinished' ? 'is-unfinished' : ''}">
     <button class="viewing-poster" type="button" data-id="${entry.id}" aria-label="Details for ${title}">${posterHTML(entry)}</button>
     <div class="viewing-info"><button class="card-title" type="button" data-id="${entry.id}"><span class="card-title-text">${title}</span></button>
-      <p class="viewing-seasons">${entry.year ? `<span class="release-year">${entry.year}</span> · ` : ''}${seasonLabel(entry)}${!aggregate && entry.watch === 'rewatch' ? ' <span class="rewatch-badge">↻ Rewatch</span>' : ''}</p>
-    </div><div class="viewing-when"><span>${escapeHTML(watchLabel(entry))}</span>${aggregate ? `<span class="viewing-count">${entry.viewingCount} ${entry.viewingCount === 1 ? 'viewing' : 'viewings'}</span>` : `<span class="watch-status">${entry.status === 'unfinished' ? 'Ⅱ Unfinished' : '✓ Watched'}</span>`}</div>${aggregate ? '' : `<div class="entry-tags">${tagsHTML(entry)}</div>`}
+      ${caption ? `<p class="viewing-seasons">${caption}</p>` : ''}
+    </div>${mode === 'watchlist' ? '' : `<div class="viewing-when"><span>${escapeHTML(watchLabel(entry))}</span>${status}</div>`}
+    ${mode === 'watched' || !entry.tags.length ? '' : `<div class="entry-tags">${tagsHTML(entry)}</div>`}
   </article>`;
 }
 function diaryTable(groups) {
@@ -58,13 +72,16 @@ function mergeDiaryEntries(entries) {
 }
 function matchingEntries() {
   const query = $('#search').value.trim().toLocaleLowerCase();
-  const entries = state.mode === 'diary' ? mergeDiaryEntries(state.entries) : state.entries;
+  const watchlist = state.mode === 'watchlist';
+  const entries = watchlist ? state.watchlist : state.mode === 'diary' ? mergeDiaryEntries(state.entries) : state.entries;
+  const matchesSearch = entry => [...state.tags].every(tag => entry.tags.includes(tag)) &&
+    [entry.title, entry.notes, ...entry.tags, ...(entry.sourceEntries || []).map(source => source.notes)].join(' ').toLocaleLowerCase().includes(query);
+  if (watchlist) return entries.filter(matchesSearch);
   return entries.filter(entry =>
     ($('#year').value === 'all' || entry.watched.startsWith($('#year').value)) &&
     (state.mode === 'watched' ? entry.status === 'watched' : $('#status').value === 'all' || entry.status === $('#status').value) &&
     ($('#watch').value === 'all' || entry.watch === $('#watch').value) &&
-    [...state.tags].every(tag => entry.tags.includes(tag)) &&
-    [entry.title, entry.notes, ...entry.tags, ...(entry.sourceEntries || []).map(source => source.notes)].join(' ').toLocaleLowerCase().includes(query));
+    matchesSearch(entry));
 }
 function sortEntries(entries) {
   return entries.sort((a,b) => {
@@ -92,29 +109,35 @@ function watchedEntries(entries) {
   }));
 }
 function renderTags() {
-  const entries = state.mode === 'watched' ? mergeDiaryEntries(state.entries.filter(entry => entry.status === 'watched')) : mergeDiaryEntries(state.entries);
+  const watchlist = state.mode === 'watchlist';
+  const entries = watchlist ? state.watchlist : mergeDiaryEntries(state.entries.filter(entry => state.mode !== 'watched' || entry.status === 'watched'));
   const tags = [...new Set(entries.flatMap(entry => entry.tags))].sort((a,b) => a.localeCompare(b));
   $('#tag-filters').innerHTML = `<button class="tag all-tags" type="button" data-clear-tags aria-pressed="${state.tags.size === 0}">All tags</button>` + tags.map(tag => `<button class="tag" type="button" data-tag="${escapeHTML(tag)}" aria-pressed="${state.tags.has(tag)}">${escapeHTML(tag)} <span>${entries.filter(entry => entry.tags.includes(tag)).length}</span></button>`).join('');
+  $('#collection-tags').hidden = watchlist && tags.length === 0;
   $('#tag-help').hidden = tags.length > 0;
 }
 function render() {
   const entries = matchingEntries();
   const watched = state.mode === 'watched';
+  const watchlist = state.mode === 'watchlist';
   const hasFilters = $('#search').value.trim() || (!watched && $('#status').value !== 'all') || $('#watch').value !== 'all' || state.tags.size || $('#year').value !== 'all';
-  if (watched && state.view === 'list') state.view = state.views.watched;
-  $('#collection-title').textContent = watched ? 'Watched' : 'Diary';
+  if (state.mode !== 'diary' && state.view === 'list') state.view = 'large';
+  $('#collection-title').textContent = sectionTitles[state.mode];
+  $('#edit-watchlist').hidden = !watchlist;
+  $('#viewing-filters').hidden = watchlist;
+  $('#viewing-sort').hidden = watchlist;
   $('#status-filter').hidden = watched;
   document.querySelectorAll('[data-section]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.section === state.mode)));
   document.querySelectorAll('[data-view]').forEach(button => {
-    button.hidden = watched && button.dataset.view === 'list';
+    button.hidden = state.mode !== 'diary' && button.dataset.view === 'list';
     button.setAttribute('aria-pressed', String(button.dataset.view === state.view));
   });
-  if (watched) {
-    const shows = watchedEntries(entries);
+  if (state.mode !== 'diary') {
+    const shows = watchlist ? entries : watchedEntries(entries);
     state.displayEntries = shows;
     $('#entries').className = `watched-collection view-${state.view}`;
-    $('#entries').innerHTML = `<div class="year-entries">${shows.map(entry => cardHTML(entry, true)).join('')}</div>`;
-    $('#results-label').textContent = `${shows.length} series watched · One card per series`;
+    $('#entries').innerHTML = `<div class="year-entries">${shows.map(entry => cardHTML(entry, state.mode)).join('')}</div>`;
+    $('#results-label').textContent = watchlist ? `${shows.length} on the watchlist` : `${shows.length} series watched · One card per series`;
   } else {
     state.displayEntries = entries;
     $('#entries').className = `year-groups view-${state.view}`;
@@ -124,14 +147,20 @@ function render() {
     }).join('');
     $('#results-label').textContent = `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} · ${new Set(entries.map(entry => entry.showId)).size} series${state.tags.size > 1 ? ' · Matching all selected tags' : ''}`;
   }
-  $('#empty-state').hidden = entries.length > 0 || (!watched && !hasFilters);
+  const emptyWatchlist = watchlist && !state.watchlist.length;
+  $('#empty-state').hidden = entries.length > 0 || (state.mode === 'diary' && !hasFilters);
+  $('#empty-title').textContent = emptyWatchlist ? 'Your watchlist is empty.' : 'No series found.';
+  $('#empty-description').textContent = emptyWatchlist ? 'Add a TMDB link using Edit watchlist.' : 'Try another title or open up your filters.';
+  $('#reset').hidden = emptyWatchlist;
   renderTags();
   const params = new URLSearchParams();
-  if (watched) params.set('section','watched');
-  for (const key of ['year','status','watch']) if ((!watched || key !== 'status') && $(`#${key}`).value !== 'all') params.set(key,$(`#${key}`).value);
+  if (state.mode !== 'diary') params.set('section',state.mode);
+  if (!watchlist) {
+    for (const key of ['year','status','watch']) if ((!watched || key !== 'status') && $(`#${key}`).value !== 'all') params.set(key,$(`#${key}`).value);
+    if ($('#sort').value !== 'newest') params.set('sort',$('#sort').value);
+  }
   if ($('#search').value.trim()) params.set('q',$('#search').value.trim());
-  if ($('#sort').value !== 'newest') params.set('sort',$('#sort').value);
-  if (state.view !== (watched ? 'large' : 'list')) params.set('view',state.view);
+  if (state.view !== (state.mode === 'diary' ? 'list' : 'large')) params.set('view',state.view);
   [...state.tags].forEach(tag => params.append('tag',tag));
   history.replaceState(null,'',`${location.pathname}${params.size ? '?' + params : ''}${location.hash}`);
 }
@@ -215,9 +244,11 @@ function seasonsHTML(entry) {
 function openDetail(id) {
   const entry = state.displayEntries.find(entry => entry.id === id) || state.entries.find(entry => entry.id === id);
   if (!entry) return;
+  const watchlist = state.mode === 'watchlist';
+  const viewingDetails = watchlist ? '' : `<p class="detail-watch">${seasonLabel(entry)} · ${entry.status === 'unfinished' ? 'Unfinished' : 'Watched'}${entry.watch === 'rewatch' ? ' · ↻ Rewatch' : ''}<br>Logged ${escapeHTML(watchLabel(entry))}</p>`;
   const history = mergeDiaryEntries(state.entries).filter(other => other.showId === entry.showId && viewingKey(other) !== viewingKey(entry)).sort((a,b) => dateKey(b).localeCompare(dateKey(a)));
   const sourceLinks = [entry.url ? `<a class="detail-link" href="${escapeHTML(entry.url)}" target="_blank" rel="noopener noreferrer">TMDB ↗</a>` : '', entry.letterboxd ? `<a class="detail-link" href="${escapeHTML(entry.letterboxd)}" target="_blank" rel="noopener noreferrer">Letterboxd ↗</a>` : ''].join('');
-  $('#detail-content').innerHTML = `<div class="detail-layout"><div class="detail-poster">${posterHTML(entry)}</div><div class="detail-copy"><span class="detail-year">${[entry.year,...(entry.genres || [])].filter(Boolean).map(escapeHTML).join(' · ')}</span><h2>${escapeHTML(entry.title)}</h2><p class="detail-watch">${seasonLabel(entry)} · ${entry.status === 'unfinished' ? 'Unfinished' : 'Watched'}${entry.watch === 'rewatch' ? ' · ↻ Rewatch' : ''}<br>Logged ${escapeHTML(watchLabel(entry))}</p><div class="entry-tags">${tagsHTML(entry)}</div>${entry.notes ? `<p class="detail-note">${escapeHTML(entry.notes)}</p>` : ''}${history.length ? `<div class="other-viewings"><h3>Viewing history</h3>${history.map(other => `<div class="history-entry"><p>${escapeHTML(watchLabel(other))} · ${seasonLabel(other)}${other.watch === 'rewatch' ? ' · ↻ Rewatch' : ''}${other.status === 'unfinished' ? ' · Unfinished' : ''} ${editLink(other)}</p><div class="entry-tags">${tagsHTML(other)}</div>${other.notes ? `<p class="history-note">${escapeHTML(other.notes)}</p>` : ''}</div>`).join('')}</div>` : ''}<p class="detail-summary">${escapeHTML(entry.summary || '')}</p><div class="source-links">${sourceLinks}</div></div></div>${seasonsHTML(entry)}${entry.url ? '<p class="detail-credit">Summary &amp; poster via TMDB.</p>' : ''}`;
+  $('#detail-content').innerHTML = `<div class="detail-layout"><div class="detail-poster">${posterHTML(entry)}</div><div class="detail-copy"><span class="detail-year">${[entry.year,...(entry.genres || [])].filter(Boolean).map(escapeHTML).join(' · ')}</span><h2>${escapeHTML(entry.title)}</h2>${viewingDetails}<div class="entry-tags">${tagsHTML(entry)}</div>${entry.notes ? `<p class="detail-note">${escapeHTML(entry.notes)}</p>` : ''}${history.length ? `<div class="other-viewings"><h3>Viewing history</h3>${history.map(other => `<div class="history-entry"><p>${escapeHTML(watchLabel(other))} · ${seasonLabel(other)}${other.watch === 'rewatch' ? ' · ↻ Rewatch' : ''}${other.status === 'unfinished' ? ' · Unfinished' : ''} ${editLink(other)}</p><div class="entry-tags">${tagsHTML(other)}</div>${other.notes ? `<p class="history-note">${escapeHTML(other.notes)}</p>` : ''}</div>`).join('')}</div>` : ''}<p class="detail-summary">${escapeHTML(entry.summary || '')}</p><div class="source-links">${sourceLinks}</div></div></div>${seasonsHTML(entry)}${entry.url ? '<p class="detail-credit">Summary &amp; poster via TMDB.</p>' : ''}`;
   $('#detail').showModal();
 }
 $('#entries').addEventListener('click',event => {
@@ -243,7 +274,12 @@ $('#search').addEventListener('input',render);
 ['year','status','watch','sort'].forEach(id => $(`#${id}`).addEventListener('change',render));
 document.querySelectorAll('[data-section]').forEach(button => button.addEventListener('click',() => setSection(button.dataset.section)));
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click',() => { state.view = button.dataset.view; state.views[state.mode] = state.view; render(); }));
-$('#reset').addEventListener('click',() => { $('#search').value = ''; ['year','status','watch'].forEach(key => $(`#${key}`).value = 'all'); state.tags.clear(); render(); });
+$('#reset').addEventListener('click',() => {
+  $('#search').value = '';
+  if (state.mode !== 'watchlist') ['year','status','watch'].forEach(key => $(`#${key}`).value = 'all');
+  state.tags.clear();
+  render();
+});
 $('.close-dialog').addEventListener('click',() => $('#detail').close());
 $('#detail').addEventListener('click',event => { if (event.target === $('#detail')) { const r = $('#detail').getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) $('#detail').close(); } });
 function countThisYear(entries, year) {
@@ -261,6 +297,7 @@ async function init() {
       diary = await response.json();
     }
     state.entries = diary.entries;
+    state.watchlist = diary.watchlist || [];
     state.years = diary.years.sort().reverse();
     state.years.forEach(year => { const option = document.createElement('option'); option.value = year; option.textContent = year; $('#year').append(option); });
     $('#total-series').textContent = new Set(state.entries.map(entry => entry.showId)).size;
@@ -273,15 +310,18 @@ async function init() {
     const latest = state.entries.length ? latestEntry(state.entries) : null;
     if (latest) $('#latest-title').innerHTML = `${escapeHTML(latest.title)} <small>${escapeHTML(watchLabel(latest))}</small>`;
     const params = new URLSearchParams(location.search);
-    for (const key of ['year','status','watch','sort']) if ([...$(`#${key}`).options].some(option => option.value === params.get(key))) $(`#${key}`).value = params.get(key);
+    const section = params.get('section');
+    if (Object.hasOwn(sectionTitles, section)) state.mode = section;
+    if (state.mode !== 'watchlist') {
+      for (const key of ['year','status','watch','sort']) if ([...$(`#${key}`).options].some(option => option.value === params.get(key))) $(`#${key}`).value = params.get(key);
+    }
     $('#search').value = params.get('q') || '';
-    if (params.get('section') === 'watched') state.mode = 'watched';
     const layout = {cards:'large',grid:'large',diary:'list'}[params.get('view')] || params.get('view');
     state.view = ['large','small','list'].includes(layout) ? layout : state.views[state.mode];
-    if (state.mode === 'watched' && state.view === 'list') state.view = 'large';
+    if (state.mode !== 'diary' && state.view === 'list') state.view = 'large';
     state.views[state.mode] = state.view;
-    const knownTags = new Set(state.entries.flatMap(entry => entry.tags));
-    state.tags = new Set(params.getAll('tag').filter(tag => knownTags.has(tag)));
+    const knownTags = new Set((state.mode === 'watchlist' ? state.watchlist : state.entries).flatMap(entry => entry.tags));
+    params.getAll('tag').filter(tag => knownTags.has(tag)).forEach(tag => state.tags.add(tag));
     render();
     $('#load-error').hidden = true;
   } catch (error) { $('#load-error').hidden = false; console.error('Unable to load viewing diary:',error); }

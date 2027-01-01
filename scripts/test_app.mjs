@@ -201,7 +201,7 @@ assert.equal(combined.run("latestEntry([{watchDate:'2026-03-20'},{watchDate:'202
 assert.equal(combined.run('JSON.stringify(state.entries)'), JSON.stringify(seasonFixture.entries));
 console.log('Passed app checks: year groups, compact views, unique/viewing/rewatch totals, tags, filters, URL restoration, escaping, repeat history, unknown months.');
 
-assert.ok(!run('cardHTML(state.entries[0], true)').includes('entry-tags'));
+assert.ok(!run("cardHTML(state.entries[0], 'watched')").includes('entry-tags'));
 assert.ok(run('cardHTML(state.entries[0], false)').includes('entry-tags'));
 
 const heartstopperDiary = await createHarness('', {data:{years:['2024','2026'], entries:[
@@ -246,3 +246,33 @@ twoRounds.run("openDetail('round2-s23')");
 assert.equal((twoRounds.get('#detail-content').innerHTML.match(/class="history-entry"/g) || []).length, 1);
 assert.equal(twoRounds.run("seasonWatchCount(state.entries[0], {number:1})"), 2);
 assert.equal(twoRounds.run('countThisYear(state.entries,2026)'), 2);
+
+const emptyWatchlist = await createHarness('?section=watchlist');
+assert.equal(emptyWatchlist.get('#empty-title').textContent, 'Your watchlist is empty.');
+assert.equal(emptyWatchlist.get('#empty-state').hidden, false);
+assert.equal(emptyWatchlist.get('#edit-watchlist').hidden, false);
+
+const watchlistData = {...fixture, watchlist:[
+  {id:'watchlist-1', showId:'pending', title:'Z Upcoming <Series>', year:2027, tags:['soon'], notes:'For next month', summary:'An upcoming series.'},
+  {id:'watchlist-4', showId:'royals', title:'Young Royals', tags:[], notes:''},
+]};
+const watchlist = await createHarness('?section=watchlist&year=2025&view=small', {data:watchlistData, inline:true, failFetch:true});
+assert.equal(watchlist.get('#load-error').hidden, true);
+assert.equal(watchlist.get('#total-viewings').textContent, 4);
+assert.equal(watchlist.get('#viewing-filters').hidden, true);
+assert.match(watchlist.get('#entries').className, /view-small/);
+assert.match(watchlist.get('#entries').innerHTML, /Z Upcoming &lt;Series&gt;[\s\S]*Young Royals/);
+assert.doesNotMatch(watchlist.get('#entries').innerHTML, /viewing-when|Watched|Unfinished/);
+assert.equal(watchlist.context.lastURL, '/letterboxd-series/?section=watchlist&view=small');
+watchlist.run("openDetail('watchlist-1')");
+assert.match(watchlist.get('#detail-content').innerHTML, /For next month[\s\S]*An upcoming series\./);
+assert.doesNotMatch(watchlist.get('#detail-content').innerHTML, /detail-watch|Logged/);
+watchlist.run("openDetail('watchlist-4')");
+assert.match(watchlist.get('#detail-content').innerHTML, /Viewing history/);
+watchlist.run("toggleTag('soon'); setSection('watched')");
+assert.equal(watchlist.run('state.tags.size'), 0);
+assert.doesNotMatch(watchlist.get('#entries').innerHTML, /Upcoming/);
+watchlist.run("setSection('watchlist')");
+assert.equal(watchlist.run('matchingEntries().length'), 1);
+assert.match(watchlist.context.lastURL, /tag=soon/);
+console.log('Passed watchlist checks: deep link, YAML order, filters, details, and diary totals.');

@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from build import parse_year, load_diary
+from format_diary import format_diaries
 from import_tmdb import discover_references, fetch_metadata, import_titles, request_bytes, find_letterboxd
 from test_diary import write_diary, viewing
 from tmdb import parse_reference
@@ -58,6 +59,29 @@ class TMDBTest(unittest.TestCase):
             with patch('import_tmdb.fetch_metadata') as fetch:
                 import_titles(root, root / 'cache')
                 fetch.assert_not_called()
+
+    def test_watchlist_only_reference_is_imported_and_published_in_yaml_order(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.root(directory, [viewing(url='https://www.themoviedb.org/tv/124834')])
+            watchlist = root / 'watchlist.yaml'
+            watchlist.write_text(
+                '- url: https://www.themoviedb.org/tv/999\n'
+                '  tags: [next]\n'
+                '- url: https://www.themoviedb.org/tv/124834\n'
+            )
+            cache = root / '.cache/tmdb'
+            self.assertEqual(discover_references(root), ['tv/124834', 'tv/999'])
+            with patch('import_tmdb.fetch_metadata', side_effect=[
+                {'metadataVersion': 3, 'id': 'tmdb:tv/124834', 'title': 'Heartstopper', 'poster': ''},
+                {'metadataVersion': 3, 'id': 'tmdb:tv/999', 'title': 'Upcoming', 'poster': ''},
+            ]):
+                import_titles(root, cache, token='fixture-token', write_names=True)
+            format_diaries(root)
+            output = load_diary(root)
+            self.assertIn('name: "Upcoming"', watchlist.read_text())
+            self.assertEqual([entry['title'] for entry in output['watchlist']], ['Upcoming', 'Heartstopper'])
+            self.assertEqual(output['watchlist'][0]['tags'], ['next'])
+            self.assertEqual([entry['title'] for entry in output['entries']], ['Heartstopper'])
 
     def test_new_links_need_token_and_leave_no_partial_catalogue(self):
         with tempfile.TemporaryDirectory() as directory:

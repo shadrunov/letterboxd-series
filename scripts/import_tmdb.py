@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 from urllib.parse import urlencode, urlsplit
 
 from build import ROOT
-from diary import diary_files, read_document, fill_names
+from diary import collection_files, read_document, fill_names
 from tmdb import parse_reference, reference_url
 from continuations import continuation_rules
 
@@ -22,7 +22,7 @@ CACHE = ROOT / '.cache/tmdb'
 
 
 def discover_references(root=ROOT):
-    refs = {parse_reference(row['url']) for path in diary_files(root) for _, row, _ in read_document(path)[1]}
+    refs = {parse_reference(row['url']) for path in collection_files(root) for _, row, _ in read_document(path)[1]}
     for rule in continuation_rules(root):
         if rule['series'] in refs:
             refs.add(rule['continuation'])
@@ -60,7 +60,7 @@ def request_bytes(url, token=None):
             if error.code in (401, 403):
                 raise ValueError('TMDB authentication failed. Check TMDB_READ_ACCESS_TOKEN.') from None
             if error.code == 404:
-                raise ValueError('TMDB title not found. Check the link in your diary YAML.') from None
+                raise ValueError('TMDB title not found. Check the link in your YAML.') from None
             raise ValueError(f'TMDB request failed (HTTP {error.code})') from None
         except URLError:
             if attempt < 2:
@@ -146,7 +146,7 @@ def import_titles(root=ROOT, cache=CACHE, token=None, refresh=False, write_names
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--write-names', action='store_true', help='Fill TMDB names in the yearly YAML files')
+    parser.add_argument('--write-names', action='store_true', help='Fill TMDB names in the diary and watchlist YAML files')
     parser.add_argument('--refresh', action='store_true', help='Fetch referenced titles again, including their posters')
     parser.add_argument('--check-url', help='Fetch one TMDB link into temporary storage to verify API access, without adding a viewing')
     args = parser.parse_args()

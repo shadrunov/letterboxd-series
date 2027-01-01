@@ -91,10 +91,23 @@ Each rewatch is a separate diary entry. Its consecutive season rows are combined
 
 Diary filters run **after** grouping: tags from different seasons can match together, and the year filter uses the merged entry’s latest date. A year whose records all moved into a later merged entry does not display a misleading empty-year section. The merged row’s pencil opens its latest record. Its details combine the viewing’s notes and show other viewings with their GitHub edit links. Individual seasons also display their corresponding tags.
 
+## Add to the watchlist
+
+Add a TMDB link to [`watchlist.yaml`](watchlist.yaml). You can also use **Edit watchlist** on the site.
+
+```yaml
+- url: https://www.themoviedb.org/tv/124834
+  tags: [queer]
+  notes: Optional personal note
+```
+
+Only `url` is required. GitHub Actions fills in `name`, fetches the poster and details, and publishes the watchlist in YAML order. Remove an entry from this file when you want it off the watchlist.
+
 ## Browse
 
 - **Diary:** merged regular watches plus separate rewatches, grouped by their displayed year. Large cards (five per desktop row), small cards (eight), or a list with year-only calendars and a separate month column. The list has no day, rating, or review column.
 - **Watched:** one card per series with a completed viewing, across all years. Rewatches are combined. Choose large or small cards.
+- **Watchlist:** titles from `watchlist.yaml` in large or small cards, with search, tags, and title details. Diary statistics count viewing records only.
 
 Search is at the top right. Filters sit directly above the entries. Search, tags, year, watch type, layout, and section are shareable in the URL. Select multiple tags to match all of them on a viewing. Search also matches notes.
 
@@ -104,7 +117,7 @@ Open a title or poster for its synopsis, viewing history, season release years a
 
 Pushes to `main` refresh all referenced TMDB records, enrich names, sort and format diary files, lint YAML, run tests, build, commit changed YAML, and deploy through GitHub Pages. The repository’s configured **TMDB_READ_ACCESS_TOKEN** secret accepts a read token or v3 API key. Credentials are used only on the build runner.
 
-Only diary YAML changes are committed by the bot, after successful checks. The workflow uses the standard `GITHUB_TOKEN` and a `[skip ci]` commit to avoid recursion. A normal push protects concurrent edits: it never force-pushes or overwrites a newer user commit.
+The bot commits diary and watchlist YAML changes after successful checks. The workflow uses the standard `GITHUB_TOKEN` and a `[skip ci]` commit to avoid recursion. A normal push protects concurrent edits: it never force-pushes or overwrites a newer user commit.
 
 Metadata and posters use Actions cache; the published page embeds its diary data and versions script/style URLs by content. The static site needs no server or runtime API calls. Metadata refreshes on every deployment and daily at 05:17 UTC. You can also run **Actions → Deploy GitHub Pages → Run workflow**. The site remains static between deployments; counts follow the latest TMDB data.
 
@@ -128,7 +141,7 @@ The importer asks for a credential with a hidden prompt if uncached links need f
 
 ```sh
 python3 scripts/format_diary.py --check
-python3 -m yamllint --strict -c .yamllint.yaml diary data/season-continuations.yaml .github/workflows/pages.yml .yamllint.yaml
+python3 -m yamllint --strict -c .yamllint.yaml diary watchlist.yaml data/season-continuations.yaml .github/workflows/pages.yml .yamllint.yaml
 python3 scripts/check.py
 python3 -m unittest discover -s scripts -p 'test_*.py'
 node scripts/test_app.mjs
